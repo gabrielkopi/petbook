@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PetNexo — Design System v0.1</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css">
+<style>
+  .wrap{max-width:1040px;margin:0 auto;padding:var(--s-7) var(--s-5) var(--s-8)}
+  section{margin-top:var(--s-8)}
+  section>h2{font-size:var(--fs-xl);margin-bottom:var(--s-2)}
+  section>p{margin:0 0 var(--s-5)}
+  .row{display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center}
+  .grid{display:grid;gap:var(--s-4);grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .sw{border-radius:var(--r-md);height:84px;border:1px solid var(--border)}
+  .sw+small{display:block;margin-top:6px;font-size:var(--fs-xs)}
+  .hero{position:relative;overflow:hidden;border-radius:var(--r-xl);padding:var(--s-8) var(--s-6);background:var(--surface);border:1px solid var(--border)}
+  .blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55}
+  .hero h1{font-size:clamp(2.2rem,6vw,var(--fs-3xl));position:relative;max-width:12ch}
+  .hero p{position:relative;max-width:46ch}
+  .post{max-width:380px;padding:0;overflow:hidden}
+  .post .media{aspect-ratio:4/5;background:linear-gradient(160deg,var(--kibble-soft),var(--accent-soft));position:relative;display:grid;place-items:center}
+  .tag{position:absolute;left:18%;top:62%}
+  .post footer{padding:var(--s-4);display:flex;align-items:center;justify-content:space-between}
+  code{font-size:var(--fs-xs);background:var(--surface);border:1px solid var(--border);padding:2px 8px;border-radius:var(--r-pill)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="paw" viewBox="0 0 24 24"><ellipse cx="6" cy="9.5" rx="2.1" ry="2.7"/><ellipse cx="10" cy="5.8" rx="2.1" ry="2.8"/><ellipse cx="14" cy="5.8" rx="2.1" ry="2.8"/><ellipse cx="18" cy="9.5" rx="2.1" ry="2.7"/><path d="M12 11c-3 0-6 3.6-6 6.3 0 1.8 1.4 2.7 3 2.7 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.6 0 3-.9 3-2.7C18 14.6 15 11 12 11z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10V8a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+</svg>
+
+<main class="wrap">
+  <div class="hero">
+    <span class="blob" style="width:320px;height:320px;background:var(--accent-soft);right:-60px;top:-80px"></span>
+    <span class="blob" style="width:260px;height:260px;background:var(--kibble-soft);right:180px;bottom:-120px"></span>
+    <span class="badge badge--kibble" style="position:relative">Design System v0.1 · provisório</span>
+    <h1 style="margin:var(--s-4) 0">Feito para todo tipo de patinha.</h1>
+    <p class="muted">Neutros, pílulas, vidro com blur e dois toques de cor: azul para ação, caramelo-ração para afeto. Menos interface, mais pet.</p>
+    <div class="row" style="position:relative;margin-top:var(--s-5)">
+      <button class="pill pill--primary">Criar conta</button>
+      <button class="pill pill--glass">Explorar sem pet</button>
+    </div>
+  </div>
+
+  <section>
+    <h2>Cor</h2><p class="muted">Noventa por cento neutro. O acento azul só aparece em ação; o caramelo, em afeto (curtir, memórias, ração).</p>
+    <div class="grid">
+      <div><div class="sw" style="background:var(--ink-900)"></div><small>ink-900 · #191919</small></div>
+      <div><div class="sw" style="background:var(--ink-500)"></div><small>ink-500 · #707070</small></div>
+      <div><div class="sw" style="background:var(--line)"></div><small>line · #e8e8e8</small></div>
+      <div><div class="sw" style="background:var(--paper-50)"></div><small>paper-50 · #f9f9f9</small></div>
+      <div><div class="sw" style="background:var(--accent)"></div><small>accent · #0057ff</small></div>
+      <div><div class="sw" style="background:var(--kibble)"></div><small>kibble · #c98a4b</small></div>
+      <div><div class="sw" style="background:var(--ok)"></div><small>ok · #1f8a4c</small></div>
+      <div><div class="sw" style="background:var(--danger)"></div><small>danger · #d00d00</small></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tipografia</h2><p class="muted">Uma família só (Inter / Helvetica). Peso e tamanho criam a hierarquia; tracking fechado nos títulos.</p>
+    <div class="card">
+      <div style="font-size:var(--fs-3xl);font-weight:650;letter-spacing:-.02em;line-height:1.1">Mel, 4 anos</div>
+      <div style="font-size:var(--fs-xl);font-weight:650;margin-top:8px">Gata SRD · adora caixas</div>
+      <p style="margin:8px 0 0">Texto corrido em 16px, entrelinha 1.55. Legível em celular, com contraste AA.</p>
+      <p class="muted" style="font-size:var(--fs-xs);margin:4px 0 0">Legenda 12px · ink-500</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Pílulas</h2><p class="muted">Todo elemento interativo é pílula. 44px de altura mínima para toque.</p>
+    <div class="row">
+      <button class="pill pill--primary">Seguir</button>
+      <button class="pill pill--accent">Publicar</button>
+      <button class="pill pill--ghost">Cancelar</button>
+      <button class="pill pill--glass"><svg width="16" height="16" fill="currentColor"><use href="#paw"/></svg> Adicionar pet</button>
+      <button class="pill pill--ghost pill--sm">Pequena</button>
+      <button class="pill pill--primary" disabled>Desativada</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Chips de espécie e privacidade</h2><p class="muted">Filtro do feed. Espécie bloqueada (fobia) aparece riscada e some de todo o app.</p>
+    <div class="row">
+      <button class="chip" aria-pressed="true">Cães</button>
+      <button class="chip" aria-pressed="false">Gatos</button>
+      <button class="chip" aria-pressed="false">Aves</button>
+      <button class="chip" aria-pressed="false">Serpentes</button>
+      <button class="chip chip--blocked" aria-pressed="false">Aranhas</button>
+      <button class="chip" aria-pressed="false">+ Outro</button>
+    </div>
+    <div class="row" style="margin-top:var(--s-4)">
+      <span class="badge badge--public">Público</span>
+      <span class="badge badge--private"><svg width="12" height="12"><use href="#lock"/></svg> Somente eu</span>
+      <span class="badge badge--kibble">Memorial</span>
+      <span class="badge badge--ok">CRMV verificado</span>
+      <span class="badge badge--danger">Desaparecido</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Post com patinha e marcação</h2><p class="muted">Curtir é uma patinha. Marcações de produto ficam em pílula de vidro sobre a mídia, sempre com selo de publicidade quando houver.</p>
+    <div class="row" style="align-items:flex-start;gap:var(--s-6)">
+      <article class="card post">
+        <div style="display:flex;gap:12px;align-items:center;padding:var(--s-4)">
+          <div class="avatar avatar--ring" style="width:40px;height:40px"><svg width="20" height="20" fill="var(--kibble)"><use href="#paw"/></svg></div>
+          <div><strong style="font-size:var(--fs-sm)">Thor</strong><div class="muted" style="font-size:var(--fs-xs)">Labrador · com @ana</div></div>
+          <span class="badge badge--public" style="margin-left:auto">Público</span>
+        </div>
+        <div class="media">
+          <svg width="96" height="96" fill="rgba(25,25,25,.12)"><use href="#paw"/></svg>
+          <span class="pill pill--glass pill--sm tag">Coleira · Marca X <span class="muted">· publi</span></span>
+        </div>
+        <footer>
+          <button class="paw-btn" aria-pressed="true" onclick="this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true')"><svg width="22" height="22" fill="currentColor"><use href="#paw"/></svg> 128</button>
+          <span class="muted" style="font-size:var(--fs-xs)">há 2 h</span>
+        </footer>
+      </article>
+      <div style="display:flex;flex-direction:column;gap:var(--s-4);min-width:240px">
+        <div class="row">
+          <div class="avatar avatar--ring"><svg width="26" height="26" fill="var(--kibble)"><use href="#paw"/></svg></div>
+          <div class="avatar"><svg width="26" height="26" fill="var(--kibble)"><use href="#paw"/></svg></div>
+          <div class="avatar avatar--memorial"><svg width="26" height="26" fill="var(--ink-500)"><use href="#paw"/></svg></div>
+        </div>
+        <small class="muted">Avatares squircle: com história · padrão · memorial</small>
+        <div class="row"><span class="kibble-loader" aria-label="Carregando"><i></i><i></i><i></i></span><small class="muted">Loader de ração</small></div>
+        <div class="skeleton" style="height:14px;width:200px"></div>
+        <div class="skeleton" style="height:14px;width:140px"></div>
+        <label class="field">Nome do pet<input class="input" placeholder="Ex.: Mel"></label>
+        <label class="field">Espécie<input class="input" placeholder="Busque ou digite qualquer espécie"></label>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Vidro e navegação</h2><p class="muted">Blur só sobre conteúdo (mídia, mapa, feed rolando). Barra inferior flutuante em pílula.</p>
+    <div style="border-radius:var(--r-xl);padding:var(--s-7) var(--s-5) var(--s-5);background:linear-gradient(135deg,var(--accent-soft),var(--kibble-soft))">
+      <div class="glass" style="padding:var(--s-5);max-width:420px;margin-bottom:var(--s-7)">
+        <strong>Diário privado</strong>
+        <p class="muted" style="margin:6px 0 0;font-size:var(--fs-sm)">Vacina V10 · reforço em 12/03. Só você vê.</p>
+      </div>
+      <nav class="tabbar glass" aria-label="Principal">
+        <button aria-current="page" aria-label="Início"><svg width="20" height="20"><use href="#home"/></svg></button>
+        <button aria-label="Buscar"><svg width="20" height="20"><use href="#search"/></svg></button>
+        <button aria-label="Publicar"><svg width="20" height="20"><use href="#plus"/></svg></button>
+        <button aria-label="Diário"><svg width="20" height="20"><use href="#book"/></svg></button>
+        <button aria-label="Meus pets"><svg width="20" height="20" fill="currentColor"><use href="#paw"/></svg></button>
+      </nav>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tokens</h2><p class="muted">Tudo vive em <code>tokens.css</code>. Troque o nome e as cores da marca em um lugar só.</p>
+    <div class="row"><code>--r-pill: 999px</code><code>--blur: blur(18px)</code><code>--s-* base 4</code><code>--ease: (.2,.8,.2,1)</code><code>dark mode automático</code></div>
+  </section>
+</main>
+</body>
+</html>

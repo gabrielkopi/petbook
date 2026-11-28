@@ -1,0 +1,70 @@
+/* PetNexo DS — tokens (v0.1)
+   Minimalista: neutros quentes + 1 acento, pílulas, vidro com blur, motivos de patinha e ração.
+   Inspirado na estrutura de um DS tipo Helios (tokens → componentes), sem copiar. */
+:root {
+  /* Branding centralizado */
+  --brand-name: "PetNexo";
+
+  /* Cores base */
+  --ink-900: #191919;   /* texto principal */
+  --ink-700: #3c3c3c;
+  --ink-500: #707070;   /* texto secundário */
+  --ink-400: #959595;
+  --line:    #e8e8e8;   /* bordas */
+  --paper-50:#f9f9f9;   /* fundo */
+  --paper-0: #ffffff;
+
+  --accent:      #0057ff;  /* azul ação */
+  --accent-soft: #dee8ff;
+  --kibble:      #c98a4b;  /* ração — uso pontual */
+  --kibble-soft: #f5e8da;
+  --danger:      #d00d00;
+  --danger-soft: #fde7e5;
+  --ok:          #1f8a4c;
+  --ok-soft:     #e3f4ea;
+
+  /* Semânticos */
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --text: var(--ink-900);
+  --text-muted: var(--ink-500);
+  --border: var(--line);
+  --glass: rgba(255,255,255,.62);
+  --glass-border: rgba(255,255,255,.7);
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+
+  /* Tipografia */
+  --font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --fs-xs: .75rem; --fs-sm: .875rem; --fs-md: 1rem; --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem; --fs-2xl: 2.5rem; --fs-3xl: 3.5rem;
+  --fw-regular: 400; --fw-medium: 500; --fw-bold: 650;
+  --lh-tight: 1.1; --lh-body: 1.55;
+  --tracking-tight: -0.02em;
+
+  /* Espaço (base 4) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
+  --s-6: 32px; --s-7: 48px; --s-8: 64px;
+
+  /* Raios — tudo arredondado, pílula como padrão interativo */
+  --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-xl: 32px; --r-pill: 999px;
+
+  /* Sombras e blur */
+  --shadow-1: 0 1px 2px rgba(25,25,25,.04), 0 2px 8px rgba(25,25,25,.04);
+  --shadow-2: 0 8px 30px rgba(25,25,25,.08);
+  --blur: saturate(160%) blur(18px);
+
+  /* Movimento */
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --dur-1: 120ms; --dur-2: 220ms; --dur-3: 400ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f10; --surface: #18181a; --text: #f2f2f2; --text-muted: #9a9a9a;
+    --border: #2a2a2d; --glass: rgba(24,24,26,.6); --glass-border: rgba(255,255,255,.08);
+    --accent-soft: #14244a; --kibble-soft: #33261a; --danger-soft: #3a1514; --ok-soft: #13301f;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+}

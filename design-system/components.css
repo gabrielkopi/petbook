@@ -1,0 +1,69 @@
+/* PetNexo DS — componentes base */
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);line-height:var(--lh-body);-webkit-font-smoothing:antialiased}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r-pill)}
+.muted{color:var(--text-muted)}
+h1,h2,h3{letter-spacing:var(--tracking-tight);line-height:var(--lh-tight);font-weight:var(--fw-bold);margin:0}
+
+/* Pílula (botão) */
+.pill{display:inline-flex;align-items:center;gap:var(--s-2);height:44px;padding:0 var(--s-5);border-radius:var(--r-pill);
+  border:1px solid transparent;font:var(--fw-medium) var(--fs-sm)/1 var(--font);cursor:pointer;
+  transition:transform var(--dur-1) var(--ease),background var(--dur-2) var(--ease),box-shadow var(--dur-2) var(--ease)}
+.pill:active{transform:scale(.97)}
+.pill--primary{background:var(--text);color:var(--bg)}
+.pill--accent{background:var(--accent);color:#fff}
+.pill--ghost{background:transparent;border-color:var(--border);color:var(--text)}
+.pill--ghost:hover{background:var(--surface)}
+.pill--glass{background:var(--glass);border-color:var(--glass-border);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--text)}
+.pill--sm{height:32px;padding:0 var(--s-4);font-size:var(--fs-xs)}
+.pill[disabled]{opacity:.4;cursor:not-allowed}
+
+/* Chip / filtro de espécie */
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:var(--r-pill);
+  border:1px solid var(--border);background:var(--surface);font-size:var(--fs-xs);font-weight:var(--fw-medium);cursor:pointer;color:var(--text)}
+.chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chip--blocked{text-decoration:line-through;color:var(--text-muted)}
+
+/* Badge (privacidade / status) */
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:var(--r-pill);font-size:11px;font-weight:var(--fw-medium)}
+.badge--public{background:var(--accent-soft);color:var(--accent)}
+.badge--private{background:var(--paper-50);color:var(--ink-700);border:1px solid var(--border)}
+.badge--kibble{background:var(--kibble-soft);color:var(--kibble)}
+.badge--ok{background:var(--ok-soft);color:var(--ok)}
+.badge--danger{background:var(--danger-soft);color:var(--danger)}
+
+/* Cartão e vidro */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s-5);box-shadow:var(--shadow-1)}
+.glass{background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-radius:var(--r-lg)}
+
+/* Campo */
+.field{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);font-weight:var(--fw-medium)}
+.input{height:44px;padding:0 var(--s-4);border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);
+  font:var(--fs-sm) var(--font);color:var(--text)}
+.input:focus{outline:none;box-shadow:var(--focus);border-color:var(--accent)}
+
+/* Avatar de pet: squircle, com anel de "história" */
+.avatar{width:56px;height:56px;border-radius:40%;object-fit:cover;background:var(--kibble-soft);display:grid;place-items:center}
+.avatar--ring{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+.avatar--memorial{filter:grayscale(1);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink-400)}
+
+/* Patinha (curtir) */
+.paw-btn{background:none;border:0;cursor:pointer;color:var(--text);padding:6px;border-radius:var(--r-pill);display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm)}
+.paw-btn svg{transition:transform var(--dur-2) var(--ease)}
+.paw-btn[aria-pressed="true"]{color:var(--kibble)}
+.paw-btn[aria-pressed="true"] svg{transform:scale(1.18) rotate(-8deg)}
+
+/* Pontos de ração (decorativo / loader) */
+.kibble-loader{display:inline-flex;gap:6px}
+.kibble-loader i{width:10px;height:8px;border-radius:50% 50% 45% 55%;background:var(--kibble);animation:hop 900ms var(--ease) infinite}
+.kibble-loader i:nth-child(2){animation-delay:120ms}.kibble-loader i:nth-child(3){animation-delay:240ms}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+
+/* Skeleton */
+.skeleton{background:linear-gradient(90deg,var(--border),var(--bg),var(--border));background-size:200% 100%;animation:sh 1.4s linear infinite;border-radius:var(--r-md)}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* Barra de navegação flutuante em vidro (mobile) */
+.tabbar{position:sticky;bottom:var(--s-4);margin:0 auto;display:flex;gap:var(--s-1);padding:6px;width:max-content;border-radius:var(--r-pill)}
+.tabbar button{width:48px;height:40px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--text-muted);cursor:pointer;display:grid;place-items:center}
+.tabbar button[aria-current="page"]{background:var(--text);color:var(--bg)}
