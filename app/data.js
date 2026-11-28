@@ -1,6 +1,6 @@
 'use strict';
 /* Dados de demonstração. Pessoas, pets, marcas e lojas são fictícios; fotos do Unsplash (licença Unsplash). */
-const U=(id,w=900)=>`https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
+let U=(id,w=900)=>`https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
 const P={ // fotos de pets
  beagle:'1543466835-00a7907e9de1',pug:'1517849845537-4d257902454a',catBW:'1514888286974-6c03e2ca1dba',catOrange:'1573865526739-10659fec78a5',
  frenchie:'1583511655857-d19b40a7a54e',goldenPup:'1552053831-71594a27632d',catPaw:'1592194996308-7b43878e84a6',hamster:'1425082661705-1834bfd09dca',

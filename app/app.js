@@ -1,14 +1,24 @@
 'use strict';
-/* PetNexo — app de demonstração (sem servidor). Estado no localStorage. */
+/* PetBook — app de demonstração (sem servidor). Estado no localStorage, um por perfil. */
+/* Endereço calculado a partir de onde o app está hospedado: funciona em qualquer servidor. */
+const BRAND={name:'PetBook',url:new URL('.',location.href.split('#')[0]).href,version:'0.4'};
+
+/* ---------- Perfis neste aparelho ---------- */
+const ACC_KEY='petbook-accounts-v1';
+let ACC=(()=>{try{return JSON.parse(localStorage.getItem(ACC_KEY)||'null')}catch(e){return null}})()||{current:null,list:[{id:'demo',name:'Gabriel',photo:F.theo,demo:true}]};
+function saveAcc(){try{localStorage.setItem(ACC_KEY,JSON.stringify(ACC))}catch(e){}}
+const KEY=()=>'petbook-state-v1:'+(ACC.current||'demo');
 
 /* ---------- Estado ---------- */
-const KEY='petnexo-demo-v1';
-const DEFAULT={liked:{},saved:{},following:{thor:1,tangerina:1,zeca:1,neve:1},blocked:['spider'],hideInRecs:true,theme:'light',
+const DEFAULT={liked:{},reactions:{},reposts:{},saved:{},following:{thor:1,tangerina:1,zeca:1,neve:1},blocked:['spider'],hideInRecs:true,theme:'light',
  profilePublic:true,showPetCount:true,approxLocation:true,lostAlerts:true,vaccineReminders:true,newFollowers:true,
- petVis:{},myPosts:[],extraComments:{},seenStories:{},going:{},diaryExtra:{},shares:[],sightings:[],vetMode:false,joined:{}};
+ petVis:{},myPosts:[],extraComments:{},seenStories:{},going:{},diaryExtra:{},shares:[],sightings:[],vetMode:false,joined:{},
+ chats:{},chatRead:{},glass:'normal',textSize:'normal',reduceMotion:false,dmFrom:'followers',notifs:[],profile:null,myPets:[],onboarded:false,seenTips:{}};
 let S=load();
-function load(){try{return Object.assign({},DEFAULT,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){return {...DEFAULT}}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{return Object.assign(structuredClone(DEFAULT),JSON.parse(localStorage.getItem(KEY())||'{}'))}catch(e){return structuredClone(DEFAULT)}}
+function save(){try{localStorage.setItem(KEY(),JSON.stringify(S));return true}catch(e){toast('Sem espaço no aparelho para salvar. Apague algumas fotos enviadas.','triangle-alert');return false}}
+/* Fotos enviadas pelo usuário ficam como data URL; as do Unsplash como id. */
+const _U=U;U=(id,w)=>/^(data:|blob:|https?:|img\/)/.test(id||'')?id:_U(id,w);
 
 /* ---------- Utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -27,68 +37,102 @@ function canSee(pet){if(!pet)return false;if(isMine(pet))return true;const v=pet
 const blocked=sp=>S.blocked.includes(sp);
 function allPosts(){return [...S.myPosts,...POSTS];}
 function visiblePosts(){return allPosts().filter(p=>{const pet=PETS[p.pet];return pet&&canSee(pet)&&!blocked(pet.species)&&!(pet.memorial&&!isMine(pet));});}
-function likeCount(p){return p.likes+(S.liked[p.id]?1:0);}
-function comments(p){return [...p.comments,...(S.extraComments[p.id]||[])];}
+/* Reações: patinha + emojis pedidos (rindo, chorando, boca aberta) + amei. */
+const REACT={paw:{label:'Patinha',e:''},haha:{label:'Rindo',e:'😂'},love:{label:'Amei',e:'😍'},wow:{label:'Uau',e:'😮'},sad:{label:'Chorando',e:'😢'}};
+const hash=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h);};
+function myReact(p){return S.reactions[p.id]||(S.liked[p.id]?'paw':null);}
+function likeCount(p){return p.likes+(myReact(p)?1:0)+(p.simLikes||0);}
+function topReacts(p){const pool=p.funny?['haha','love','wow']:p.edu?['love','wow']:['love','haha','wow','sad'];const h=hash(p.id);const a=['paw',pool[h%pool.length]];const mine=myReact(p);if(mine&&!a.includes(mine))a.unshift(mine);return a.slice(0,3);}
+function reactGlyph(k){return k==='paw'?icon('paw-print','r-paw'):`<span class="r-emo">${REACT[k].e}</span>`;}
+function comments(p){return [...p.comments,...(S.extraComments[p.id]||[]),...(p.simComments||[])];}
 
-/* ---------- Toast e folha ---------- */
-let toastT;
-function toast(msg,ic='check'){const el=$('#toast');el.innerHTML=`<span class="t">${icon(ic)}${esc(msg)}</span>`;lucide.createIcons();clearTimeout(toastT);toastT=setTimeout(()=>el.innerHTML='',2400);}
-function sheet(html,onMount){const root=$('#sheet-root');root.innerHTML=`<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
- lucide.createIcons();onMount&&onMount($('.sheet',root));const f=$('.sheet [autofocus]',root);f&&setTimeout(()=>f.focus(),300);document.body.style.overflow='hidden';}
-function closeSheet(){const root=$('#sheet-root');if(!root.innerHTML)return;$$('.scrim,.sheet',root).forEach(e=>e.classList.add('closing'));
- setTimeout(()=>{root.innerHTML='';document.body.style.overflow='';},200);}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();if(e.key==='/'&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();location.hash='#explore';setTimeout(()=>$('#q')?.focus(),350);}});
+/* ---------- Notificação em pílula (topo) e folha ---------- */
+let toastT,pillQ=[],pillBusy=false;
+/* toast(): confirmação curta. notify(): notificação com foto, vinda de outra pessoa. Ambas aparecem como pílula no topo. */
+function toast(msg,ic='check'){showPill({html:`<span class="np-ic">${icon(ic)}</span><span class="np-t">${esc(msg)}</span>`,ms:2200});}
+function notify(o){/* o:{user, text, href, photo} */const u=o.user?user(o.user):null;
+ S.notifs.unshift({u:o.user||null,t:o.text,h:o.href||'',at:Date.now()});S.notifs=S.notifs.slice(0,60);save();
+ showPill({html:`${u?av(u.photo,'sm',u.name):`<span class="np-ic">${icon(o.icon||'bell')}</span>`}<span class="np-t">${u?`<b>${esc(u.name.split(' ')[0])}</b> `:''}${esc(o.text)}</span>${o.photo?`<span class="np-th">${ph(o.photo,120)}</span>`:''}`,href:o.href,ms:3600});
+ updateBell();}
+function showPill(p){pillQ.push(p);if(!pillBusy)nextPill();}
+function nextPill(){const p=pillQ.shift();const el=$('#toast');if(!p){pillBusy=false;return;}pillBusy=true;
+ el.innerHTML=`<${p.href?'a':'div'} class="npill"${p.href?` href="${p.href}"`:''} role="status">${p.html}</${p.href?'a':'div'}>`;lucide.createIcons();
+ clearTimeout(toastT);toastT=setTimeout(()=>{const n=$('.npill',el);n&&n.classList.add('out');setTimeout(()=>{el.innerHTML='';nextPill();},320);},p.ms||2400);}
+function unreadCount(){const last=S.notifSeen||0;return S.notifs.filter(n=>n.at>last).length+(S.notifSeen?0:3);}
+function chatUnread(){return typeof CHAT==='undefined'?0:CHAT.unread();}
+function updateBell(){const n=unreadCount();$$('[data-act=activity]').forEach(b=>{b.querySelector('.dot')?.remove();if(n)b.insertAdjacentHTML('beforeend','<i class="dot"></i>');});
+ const c=chatUnread();$$('.chat-btn').forEach(b=>{b.querySelector('.count')?.remove();if(c)b.insertAdjacentHTML('beforeend',`<i class="count">${c}</i>`);});}
+function sheet(html,onMount,cls=''){const root=$('#sheet-root');root.innerHTML=`<div class="scrim" data-close></div><div class="sheet ${cls}" role="dialog" aria-modal="true"><div class="grab" data-close></div>${html}</div>`;
+ lucide.createIcons();onMount&&onMount($('.sheet',root));$$('.sheet .ph img',root).forEach(img=>{if(img.complete&&img.naturalWidth)img.parentNode.classList.add('loaded')});
+ const f=$('.sheet [autofocus]',root);f&&matchMedia('(hover:hover)').matches&&setTimeout(()=>f.focus(),300);document.body.style.overflow='hidden';}
+function closeSheet(){const root=$('#sheet-root');if(!root.innerHTML)return;$$('.scrim,.sheet,.story-wrap',root).forEach(e=>e.classList.add('closing'));
+ setTimeout(()=>{root.innerHTML='';document.body.style.overflow='';},220);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closePicker();}if(e.key==='/'&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();location.hash='#explore';setTimeout(()=>$('#q')?.focus(),350);}});
 
 /* ---------- Rotas ---------- */
 const TABS=[{id:'home',label:'Hoje',icon:'house'},{id:'explore',label:'Descobrir',icon:'compass'},{id:'compose',label:'Publicar',center:true},{id:'diary',label:'Diário',icon:'notebook-pen'},{id:'profile',label:'Perfil'}];
-function parse(){const h=location.hash.slice(1)||'home';const [page,id]=h.split('/');return {page,id:id&&decodeURIComponent(id)};}
-const TITLES={home:'Hoje',explore:'Descobrir',diary:'Diário',profile:'Perfil',settings:'Ajustes',pet:'Pet',u:'Perfil',vet:'Painel veterinário',people:'Pessoas',lost:'Pet desaparecido'};
-const NAV={home:'home',explore:'explore',diary:'diary',profile:'profile',settings:'profile',pet:'explore',u:'explore',vet:'profile',people:'explore',lost:'home'};
+function parse(){const h=location.hash.slice(1)||'home';const i=h.indexOf('/');const page=i<0?h:h.slice(0,i),id=i<0?undefined:h.slice(i+1);return {page,id:id&&decodeURIComponent(id)};}
+const TITLES={home:'Hoje',explore:'Descobrir',diary:'Diário',profile:'Perfil',settings:'Ajustes',pet:'Pet',u:'Perfil',vet:'Painel veterinário',people:'Pessoas',lost:'Pet desaparecido',chat:'Mensagens',vets:'Veterinários',videos:'Risadas',saved:'Salvos',activity:'Atividade',welcome:'Boas-vindas',accounts:'Perfis'};
+const NAV={home:'home',explore:'explore',diary:'diary',profile:'profile',settings:'profile',pet:'explore',u:'explore',vet:'profile',people:'explore',lost:'home',chat:'chat',vets:'explore',videos:'explore',saved:'profile',activity:'home'};
+const PUSH=['settings','pet','u','vet','people','lost','vets','videos','saved','activity'];
 
+/* Barra superior: no celular só marca e atalhos (a navegação fica embaixo).
+   No desktop a navegação vai para o topo e a barra inferior some: nada duplicado. */
 function topbar(r){
- const nav=NAV[r.page]||'home',push=['settings','pet','u','vet','people','lost'].includes(r.page);
- const segItems=[['home','Hoje'],['explore','Descobrir'],['diary','Diário'],['profile','Perfil']],si=Math.max(0,segItems.findIndex(s=>s[0]===nav));
+ const nav=NAV[r.page]||'home',push=PUSH.includes(r.page)||(r.page==='chat'&&r.id);
+ const segItems=[['home','Hoje'],['explore','Descobrir'],['diary','Diário'],['chat','Mensagens'],['profile','Perfil']],si=segItems.findIndex(s=>s[0]===nav);
+ const dark=document.documentElement.dataset.theme==='dark';
  return `<header class="topbar" id="topbar"><div class="tb-side">${push?`<button class="icon-btn" data-act="back" aria-label="Voltar">${icon('chevron-left')}</button>`:''}
-  <a class="wordmark" href="#home" aria-label="PetNexo, início">${icon('paw-print')}PetNexo</a></div>
+  <a class="wordmark" href="#home" aria-label="${BRAND.name}, início">${icon('paw-print')}<span>${BRAND.name}</span></a></div>
   <div class="tb-title" aria-hidden="true">${esc(TITLES[r.page]||'')}</div>
-  <nav class="tb-nav" aria-label="Principal"><div class="seg" style="--n:4;--i:${si}">${segItems.map(([id,l])=>`<a href="#${id}"${nav===id?' aria-current="page"':''}>${l}</a>`).join('')}</div></nav>
+  <nav class="tb-nav" aria-label="Principal"><div class="seg seg--quiet" style="--n:5;--i:${Math.max(0,si)}"${si<0?' data-none':''}>${segItems.map(([id,l])=>`<a href="#${id}"${nav===id?' aria-current="page"':''}>${l}</a>`).join('')}</div></nav>
   <div class="tb-side tb-end">
-   <button class="icon-btn" data-act="theme-toggle" aria-label="Alternar modo escuro">${icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
+   <button class="icon-btn tb-d" data-act="theme-toggle" aria-label="${dark?'Usar modo claro':'Usar modo escuro'}">${icon(dark?'sun':'moon')}</button>
    <button class="icon-btn" data-act="search" aria-label="Buscar">${icon('search')}</button>
-   <button class="icon-btn" data-act="activity" aria-label="Atividade, 3 novas">${icon('bell')}<i class="dot"></i></button>
-   ${r.page==='profile'?`<a class="icon-btn" href="#settings" aria-label="Ajustes">${icon('settings')}</a>`:''}
+   <a class="icon-btn chat-btn tb-m" href="#chat" aria-label="Mensagens">${icon('message-circle')}</a>
+   <button class="icon-btn" data-act="activity" aria-label="Notificações">${icon('bell')}</button>
+   <a class="icon-btn" href="#settings" aria-label="Ajustes"${r.page==='settings'?' aria-current="page"':''}>${icon('settings')}</a>
+   <button class="btn btn--sm tb-d tb-post" data-act="compose">${icon('plus')}Publicar</button>
   </div></header>`;}
 function tabbar(r){const nav=NAV[r.page]||'home',ti=TABS.findIndex(t=>t.id===nav);
- return `<nav class="tabbar" aria-label="Principal" style="--ti:${Math.max(0,ti)}"><span class="lens"></span>${TABS.map(t=>{
-  if(t.center)return `<a href="#" class="center pressable" data-act="compose" aria-label="Publicar"><span>${icon('plus')}</span></a>`;
+ return `<nav class="tabbar" aria-label="Principal" style="--ti:${Math.max(0,ti)}" data-lens="${ti<0||ti===2?'off':'on'}"><span class="lens"></span>${TABS.map(t=>{
+  if(t.center)return `<button class="center pressable" data-act="compose" aria-label="Publicar"><span>${icon('plus')}</span></button>`;
   const cur=nav===t.id?' aria-current="page"':'';
   if(t.id==='profile')return `<a class="pressable" href="#profile"${cur}>${av(USERS.me.photo,'')}<span>${t.label}</span></a>`;
   return `<a class="pressable" href="#${t.id}"${cur}>${icon(t.icon)}<span>${t.label}</span></a>`;}).join('')}</nav>`;}
 
 /* ---------- Componentes ---------- */
-function postCard(p,i){const pet=PETS[p.pet],o=user(pet.owner),liked=!!S.liked[p.id],saved=!!S.saved[p.id],cs=comments(p);
+function mediaEl(p,pet){
+ if(p.video)return `<div class="ph vid loaded"><video src="${esc(p.video)}" ${p.poster?`poster="${esc(U(p.poster,900))}"`:''} muted loop playsinline preload="metadata" aria-label="Vídeo: ${esc(p.caption)}"></video></div>
+  <button class="vid-snd" data-act="sound" aria-label="Ativar som">${icon('volume-x')}</button><span class="vid-badge">${icon('play')}Vídeo</span>`;
+ return ph(p.img,1000,'',`${pet.name}, ${pet.breed}`);}
+function postCard(p,i){const pet=PETS[p.pet];if(!pet)return '';const o=user(pet.owner),mine=myReact(p),saved=!!S.saved[p.id],cs=comments(p),rp=!!S.reposts[p.id];
  const prs=(p.tags||[]).map(t=>[t,PRODUCTS[t.p]]).filter(x=>x[1]);
  /* Marcações discretas: escondidas até tocar no ícone de etiqueta. */
  const tags=prs.map(([t,pr],k)=>`<button class="tag" style="left:${t.x}%;top:${t.y}%;--k:${k}" data-act="product" data-id="${pr.id}" tabindex="-1"><span class="tag-dot"></span><span class="tag-l">${esc(pr.name.split(' ').slice(0,2).join(' '))}${pr.ad?' · publi':''}</span></button>`).join('');
  const href=`#pet/${encodeURIComponent(pet.id)}`,place=S.approxLocation||!isMine(pet)?p.place:'Local oculto';
+ const by=p.repostBy?user(p.repostBy):null;
  return `<article class="post reveal" data-post="${p.id}">
-  <div class="post-h"><a href="${href}" aria-label="${esc(pet.name)}">${av(pet.photo,S.seenStories[pet.id]?'seen':'ring',pet.name)}</a>
-   <div class="grow"><div class="ph-line"><a href="${href}"><b>${esc(pet.name)}</b></a><span class="muted">${esc(pet.breed)}</span></div>
-    <small><a href="#u/${o.id}" class="owner">${av(o.photo,'xs',o.name)}@${esc(o.handle)}</a><span class="sep">·</span><button class="place" data-act="place" data-id="${esc(place)}">${esc(place)}</button></small></div>
+  ${by?`<p class="repost-line">${icon('repeat-2')}<a href="${by.id==='me'?'#profile':'#u/'+by.id}">${by.id==='me'?'Você':esc(by.name)}</a> republicou${p.repostNote?`: “${esc(p.repostNote)}”`:''}</p>`:''}
+  <div class="post-h"><a href="${href}" aria-label="${esc(pet.name)}">${av(pet.photo,'',pet.name)}</a>
+   <div class="grow"><div class="ph-line"><a href="${href}"><b>${esc(pet.name)}</b></a><span class="muted">${esc(pet.breed)} · ${esc(pet.age)}</span></div>
+    <small><a href="${o.id==='me'?'#profile':'#u/'+o.id}" class="owner">${av(o.photo,'xs',o.name)}@${esc(o.handle)}</a><span class="sep">·</span><button class="place" data-act="place" data-id="${esc(place)}">${esc(place)}</button></small></div>
    <button class="icon-btn" data-act="more" data-id="${p.id}" aria-label="Mais opções">${icon('ellipsis')}</button></div>
-  <div class="media" data-act="dbl" data-id="${p.id}">${ph(p.img,1000,'',`${pet.name}, ${pet.breed}`)}${tags}
+  <div class="media${p.video?' is-video':''}" data-act="dbl" data-id="${p.id}">${mediaEl(p,pet)}${tags}
    ${prs.length?`<button class="tag-toggle" data-act="tags" data-id="${p.id}" aria-label="Ver ${prs.length} ${prs.length===1?'produto marcado':'produtos marcados'}">${icon('tag')}</button>`:''}</div>
   <div class="post-a">
-   <button class="act pressable${liked?' on':''}" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="Curtir">${icon('paw-print')}<span>${fmt(likeCount(p))}</span></button>
-   <button class="act pressable" data-act="comments" data-id="${p.id}" aria-label="Comentários">${icon('message-circle')}<span>${cs.length}</span></button>
-   <button class="act pressable" data-act="share" data-id="${p.id}" aria-label="Compartilhar">${icon('send')}</button>
+   <button class="act react-btn pressable${mine?' on':''}" data-act="react" data-id="${p.id}" aria-haspopup="true" aria-label="${mine?`Sua reação: ${REACT[mine].label}. Trocar`:'Reagir'}">${mine&&mine!=='paw'?`<span class="r-emo big">${REACT[mine].e}</span>`:icon('paw-print')}</button>
+   <button class="act pressable" data-act="comments" data-id="${p.id}" aria-label="Comentários, ${cs.length}">${icon('message-circle')}<span>${cs.length}</span></button>
+   <button class="act pressable${rp?' rp':''}" data-act="repost" data-id="${p.id}" aria-label="Republicar">${icon('repeat-2')}</button>
+   <button class="act pressable" data-act="share" data-id="${p.id}" aria-label="Enviar">${icon('send')}</button>
    <span class="sp"></span>
    <button class="act pressable${saved?' saved':''}" data-act="save" data-id="${p.id}" aria-pressed="${saved}" aria-label="Salvar">${icon('bookmark')}</button></div>
+  <button class="react-sum" data-act="who" data-id="${p.id}"><span class="r-stack">${topReacts(p).map(reactGlyph).join('')}</span><b data-count>${fmt(likeCount(p))}</b> reações</button>
   <p class="post-c"><a href="${href}"><b>${esc(pet.name)}</b></a> ${esc(p.caption)}</p>
   ${prs.length?`<div class="prod-row">${prs.map(([,pr])=>`<button class="prod pressable" data-act="product" data-id="${pr.id}">${av(pr.img,'xs')}<span>${esc(pr.name)}</span>${pr.ad?'<em>Publi</em>':''}</button>`).join('')}</div>`:''}
   ${p.edu?`<p class="post-m">${icon('stethoscope')} Conteúdo educativo. Não substitui consulta.</p>`:''}
   ${cs.length?`<button class="post-m" data-act="comments" data-id="${p.id}">Ver ${cs.length===1?'1 comentário':`os ${cs.length} comentários`}</button>`:''}
-  <p class="post-m">há ${ago(p.ago)}</p></article>`;}
+  <p class="post-m">${p.ago<1?'agora':'há '+ago(p.ago)}</p></article>`;}
 /* Escalona a entrada (Helios): injeta --i no primeiro elemento, somando ao style existente. */
 const setI=(arr)=>arr.map((h,i)=>{const m=h.match(/^<\w+[^>]*>/);if(!m)return h;const tag=m[0];
  const nt=/\sstyle="/.test(tag)?tag.replace(/\sstyle="/,` style="--i:${i};`):tag.replace(/^<(\w+)/,`<$1 style="--i:${i}"`);return nt+h.slice(tag.length);}).join('');
@@ -104,8 +148,8 @@ V.home=()=>{
  `<div class="hero-h"><span class="t-eye muted">${dias[d.getDay()]} · ${d.getDate()} ${mes[d.getMonth()]}</span><h1 class="t-display">Hoje</h1></div>`,
  `<a href="#diary" class="glass-card remind pressable">${ph(P.beagle,200)}<div class="grow"><span class="t-eye muted">Lembrete · privado</span><div class="t-h3" style="margin-top:6px">${esc(nxt.title)} do Bento</div><div class="muted t-sm">${esc(nxt.when)} · ${esc(nxt.date)}</div></div>${icon('chevron-right','faint')}</a>`,
  `<div class="stories"><div class="rail">
-   <button class="story" data-act="compose"><span class="add">${icon('plus')}</span><span>Seu story</span></button>
-   ${stories.map(p=>`<button class="story pressable" data-act="story" data-id="${esc(p.id)}">${av(p.photo,S.seenStories[p.id]?'seen':'ring',p.name)}<span>${esc(p.name)}</span></button>`).join('')}</div></div>`,
+   <button class="story" data-act="compose"><span class="s-ring add"><span class="s-img">${av(USERS.me.photo,'',USERS.me.name)}</span><i class="s-plus">${icon('plus')}</i></span><span class="s-name">Seu story</span></button>
+   ${stories.map(p=>`<button class="story" data-act="story" data-id="${esc(p.id)}"><span class="s-ring${S.seenStories[p.id]?' seen':''}"><span class="s-img">${av(p.photo,'',p.name)}</span></span><span class="s-name">${esc(p.name)}</span></button>`).join('')}</div></div>`,
  S.lostAlerts&&!blocked('dog')?`<a href="#lost" class="lost-card pressable"><span class="lost-th">${ph(LOST.img,200)}<i class="pulse"></i></span><div class="grow"><span class="lost-k">${icon('radar')}Desaparecido perto de você</span>
    <b>${esc(LOST.name)}</b><span class="muted t-sm">${esc(LOST.area)} · ${esc(LOST.since)}</span></div>${icon('chevron-right','faint')}</a>`:'',
  ...posts.slice(0,FEED_PAGE).map((p,i)=>i===3?peopleRail()+postCard(p):postCard(p)),
@@ -113,7 +157,7 @@ V.home=()=>{
  ].filter(Boolean));
 };
 const FEED_PAGE=8;
-function suggestions(n=10){return Object.values(USERS).filter(u=>u.id!=='me'&&!S.following['u:'+u.id]).sort((a,b)=>b.pets.length-a.pets.length||a.name.localeCompare(b.name)).slice(0,n);}
+function suggestions(n=10){return Object.values(USERS).filter(u=>u.id!=='me'&&!u.bot&&!S.following['u:'+u.id]).sort((a,b)=>b.pets.length-a.pets.length||a.name.localeCompare(b.name)).slice(0,n);}
 function personCard(u){const f=!!S.following['u:'+u.id],pet=u.pets.map(id=>PETS[id]).find(p=>p&&canSee(p)&&!blocked(p.species));
  return `<div class="person"><a href="#u/${u.id}" class="person-a"><span class="person-av">${av(u.photo,'lg',u.name)}${pet?`<span class="person-pet">${av(pet.photo,'sm',pet.name)}</span>`:''}</span><b>${esc(u.name.replace(/^(Dra?\.|Seu) /,''))}</b><span class="muted t-sm">${u.vet?'Veterinário(a)':u.noPet?'Sem pet, ama todos':pet?`${esc(pet.name)} · ${esc(SPECIES[pet.species].one)}`:esc(u.city)}</span></a>
   <button class="btn btn--sm ${f?'btn--secondary':''}" data-act="follow-user" data-id="${u.id}">${f?'Seguindo':'Seguir'}</button></div>`;}
@@ -125,10 +169,10 @@ function aside(){const me=USERS.me;return `<aside class="side"><a href="#profile
  <div class="side-h"><span class="t-eye muted">Sugestões</span><a class="link t-sm" href="#people">Ver todas</a></div>
  <div class="side-list">${suggestions(6).map(u=>{const f=!!S.following['u:'+u.id];return `<div class="row"><a href="#u/${u.id}" class="row-main">${av(u.photo,'',u.name)}<div class="grow"><b>${esc(u.name)}</b><span>@${esc(u.handle)}</span></div></a><button class="link t-sm" data-act="follow-user" data-id="${u.id}">${f?'Seguindo':'Seguir'}</button></div>`;}).join('')}</div>
  <div class="side-h"><span class="t-eye muted">Comunidades</span></div><div class="side-list">${COMMUNITIES.filter(c=>!blocked(c.sp)).slice(0,4).map(c=>`<button class="row" data-act="community" data-id="${c.id}"><span class="sq">${ph(c.img,120)}</span><div class="grow"><b>${esc(c.name)}</b><span>${c.members} membros</span></div></button>`).join('')}</div>
- <p class="muted t-sm side-foot">PetNexo · demonstração. Sem venda de animais.</p></aside>`;}
+ <p class="muted t-sm side-foot">PetBook · demonstração. Sem venda de animais.</p></aside>`;}
 
 V.people=()=>setI([`<div class="hero-h"><span class="t-eye muted">Comunidade</span><h1 class="t-display">Pessoas</h1></div>`,
- `<div class="people-grid">${Object.values(USERS).filter(u=>u.id!=='me').sort((a,b)=>a.name.localeCompare(b.name)).map(personCard).join('')}</div>`]);
+ `<div class="people-grid">${Object.values(USERS).filter(u=>u.id!=='me'&&!u.bot).sort((a,b)=>a.name.localeCompare(b.name)).map(personCard).join('')}</div>`]);
 
 V.lost=()=>{const o=user(LOST.owner),n=LOST.sightings.length+S.sightings.length;
  return setI([`<div class="hero-h"><span class="lost-k">${icon('radar')}Alerta ativo · ${esc(LOST.since)}</span><h1 class="t-display" style="margin-top:12px">${esc(LOST.name)}</h1><p class="muted" style="margin-top:8px">${esc(LOST.breed)} · tutor: <a class="link" href="#u/${o.id}">@${esc(o.handle)}</a></p></div>`,
@@ -163,14 +207,14 @@ V.explore=()=>{
  `<div class="section"><div class="section-h"><h2 class="t-h2">Comunidades</h2><span class="muted t-sm">por espécie e tema</span></div><div class="rail">${COMMUNITIES.filter(c=>!blocked(c.sp)).map(c=>`<div class="community"><button class="c-img" data-act="community" data-id="${c.id}" aria-label="${esc(c.name)}">${ph(c.img,500)}</button><div class="c-b"><button data-act="community" data-id="${c.id}"><b>${esc(c.name)}</b></button><div class="muted t-sm">${c.members} membros</div><button class="btn btn--sm ${S.joined[c.id]?'btn--secondary':''}" style="margin-top:12px" data-act="join" data-id="${c.id}">${S.joined[c.id]?'Participando':'Participar'}</button></div></div>`).join('')}</div></div>`,
  `<div class="section"><div class="section-h"><h2 class="t-h2">Encontros</h2><span class="muted t-sm">perto de você</span></div><div class="list">${EVENTS.filter(e=>e.sp==='all'||!blocked(e.sp)).map(e=>`<div class="row"><button class="row-main" data-act="event" data-id="${e.id}"><span class="sq lg">${ph(e.img,200)}</span><div class="grow"><b>${esc(e.title)}</b><span>${esc(e.when)}</span><span>${esc(e.where)} · ${e.going+(S.going[e.id]?1:0)} vão</span></div></button><button class="btn btn--sm ${S.going[e.id]?'btn--secondary':''}" data-act="going" data-id="${e.id}">${S.going[e.id]?'Vou':'Participar'}</button></div>`).join('')}</div>
    <p class="muted t-sm" style="margin:10px 4px 0">Local exibido de forma aproximada. Vacinas em dia e supervisão sempre. Compatibilidade entre pets nunca é garantida.</p></div>`,
- `<div class="section notice">${icon('shield-check')}<div><b style="color:var(--ink);font-weight:600">Aqui não se vende animal.</b> Compra, venda ou anúncio de animais vivos é proibido no PetNexo. Viu algo assim? Denuncie pelo menu do post.</div></div>`
+ `<div class="section notice">${icon('shield-check')}<div><b style="color:var(--ink);font-weight:600">Aqui não se vende animal.</b> Compra, venda ou anúncio de animais vivos é proibido no PetBook. Viu algo assim? Denuncie pelo menu do post.</div></div>`
  ]);
 };
 function renderResults(q='',sp='all'){
  const el=$('#results');if(!el)return;q=q.trim().toLowerCase();
  const posts=visiblePosts().filter(p=>{const pet=PETS[p.pet],o=user(pet.owner);if(sp!=='all'&&pet.species!==sp)return false;if(!q)return true;
   return [pet.name,pet.breed,o.name,o.handle,p.place,p.caption].join(' ').toLowerCase().includes(q);});
- const people=q?Object.values(USERS).filter(u=>u.id!=='me'&&[u.name,u.handle,u.city].join(' ').toLowerCase().includes(q)):[];
+ const people=q?Object.values(USERS).filter(u=>u.id!=='me'&&!u.bot&&[u.name,u.handle,u.city].join(' ').toLowerCase().includes(q)):[];
  const pets=q?Object.values(PETS).filter(p=>!isMine(p)&&canSee(p)&&!blocked(p.species)&&!p.memorial&&[p.name,p.breed].join(' ').toLowerCase().includes(q)):[];
  el.innerHTML=`${people.length||pets.length?`<div class="list" style="margin-bottom:20px">${[...pets.map(p=>`<a class="row" href="#pet/${encodeURIComponent(p.id)}">${av(p.photo)}<div class="grow"><b>${esc(p.name)}</b><span>${esc(SPECIES[p.species].one)} · ${esc(p.breed)} · @${esc(user(p.owner).handle)}</span></div><span class="trail">${icon('chevron-right')}</span></a>`),...people.map(u=>`<a class="row" href="#u/${u.id}">${av(u.photo)}<div class="grow"><b>${esc(u.name)}</b><span>@${esc(u.handle)} · ${esc(u.city)}</span></div><span class="trail">${icon('chevron-right')}</span></a>`)].join('')}</div>`:''}
  ${posts.length?`<div class="grid-m">${posts.map((p,i)=>{const pet=PETS[p.pet];const h=[260,340,300,380,280][i%5];return `<button class="tile reveal" data-act="comments" data-id="${p.id}" style="width:100%"><div class="ph loaded" style="height:${h}px"><img alt="${esc(pet.name)}" loading="lazy" onload="this.parentNode.classList.add('loaded')" src="${U(p.img,600)}"></div><span class="cap">${av(pet.photo)}${esc(pet.name)} · ${esc(pet.breed)}</span></button>`;}).join('')}</div>`
@@ -269,7 +313,7 @@ V.settings=()=>{
  `<div class="set-group"><h3>Seus dados (LGPD)</h3><div class="list">
   <button class="row" data-act="export"><span class="ico" style="background:#8E8E93">${icon('download')}</span><div class="grow"><b>Exportar meus dados</b><span>Arquivo JSON com tudo deste aparelho</span></div></button>
   <button class="row" data-act="reset"><span class="ico" style="background:#FF3B30">${icon('trash-2')}</span><div class="grow"><b style="color:var(--danger)">Apagar dados da demonstração</b><span>Volta ao estado inicial</span></div></button></div></div>`,
- `<p class="muted t-sm" style="text-align:center;margin-top:40px">PetNexo · demonstração v0.2<br>Fotos: Unsplash. Pessoas, marcas e lojas são fictícias.</p>`
+ `<p class="muted t-sm" style="text-align:center;margin-top:40px">PetBook · demonstração v0.2<br>Fotos: Unsplash. Pessoas, marcas e lojas são fictícias.</p>`
  ]);
 };
 
@@ -292,7 +336,7 @@ function render(){
  if(map){map.remove();map=null;}
  const side=r.page==='home'||!V[r.page]?aside():'';
  $('#app').innerHTML=`${topbar(r)}<div class="layout${side?' has-side':''}"><main id="main" class="view">${view}</main>${side}</div>${tabbar(r)}<div class="fade-b" aria-hidden="true"></div>`;
- document.title=(TITLES[r.page]?TITLES[r.page]+' · ':'')+'PetNexo';
+ document.title=(TITLES[r.page]?TITLES[r.page]+' · ':'')+'PetBook';
  lucide.createIcons();
  $$('.ph img').forEach(img=>{if(img.complete&&img.naturalWidth)img.parentNode.classList.add('loaded')});
  if(r.page==='explore')renderResults();
@@ -319,10 +363,10 @@ function rerender(){const y=scrollY;render();scrollTo({top:y});}
 /* ---------- Folhas específicas ---------- */
 function postSheet(id){const p=allPosts().find(x=>x.id===id);if(!p)return;const pet=PETS[p.pet];
  const list=()=>comments(p).map(([u,t])=>{const x=user(u),h=x.id==='me'?'#profile':`#u/${x.id}`;return `<div class="row" style="padding:8px 0;min-height:0;align-items:flex-start"><a href="${h}">${av(x.photo,'sm',x.name)}</a><div class="grow"><a href="${h}"><b style="font-size:14px">${esc(x.handle)}</b></a><span style="color:var(--ink-2);white-space:normal">${esc(t)}</span></div></div>`;}).join('')||'<p class="muted" style="padding:12px 0">Seja o primeiro a comentar.</p>';
- const o=user(pet.owner),liked=!!S.liked[p.id];
+ const o=user(pet.owner),mine=myReact(p);
  sheet(`<div class="sheet-media">${ph(p.img,1000,'',pet.name)}</div>
   <div class="post-h" style="margin-top:14px"><a href="#pet/${encodeURIComponent(pet.id)}">${av(pet.photo,'',pet.name)}</a><div class="grow"><div class="ph-line"><a href="#pet/${encodeURIComponent(pet.id)}"><b>${esc(pet.name)}</b></a><span class="muted">${esc(pet.breed)}</span></div><small><a class="owner" href="#u/${o.id}">${av(o.photo,'xs')}@${esc(o.handle)}</a><span class="sep">·</span>${esc(p.place)}</small></div>
-   <button class="act-lg${liked?' on':''}" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="Curtir">${icon('paw-print')}<span>${fmt(likeCount(p))}</span></button></div>
+   <button class="act-lg react-btn${mine?' on':''}" data-act="react" data-id="${p.id}" aria-label="Reagir">${mine&&mine!=='paw'?`<span class="r-emo">${REACT[mine].e}</span>`:icon('paw-print')}<span data-count>${fmt(likeCount(p))}</span></button></div>
   <p style="margin:16px 0 8px">${esc(p.caption)}</p><div id="clist" style="max-height:40vh;overflow:auto">${list()}</div>
   <form id="cform" style="display:flex;gap:8px;margin-top:12px">${av(USERS.me.photo,'sm')}<input class="input" name="c" placeholder="Comente com carinho…" autofocus maxlength="300" style="border-radius:999px"><button class="btn btn--accent btn--sm" aria-label="Enviar">${icon('arrow-up')}</button></form>`,
   el=>{$('#cform',el).onsubmit=e=>{e.preventDefault();const v=e.target.c.value.trim();if(!v)return;(S.extraComments[id]=S.extraComments[id]||[]).push(['me',v]);save();e.target.c.value='';$('#clist',el).innerHTML=list();lucide.createIcons();$$(`.post [data-act=comments][data-id="${id}"] span`).forEach(s=>s.textContent=comments(p).length);};});}
@@ -334,32 +378,78 @@ function productSheet(id){const p=PRODUCTS[id];
   ${p.note?`<div class="notice" style="margin-top:14px">${icon('info')}<span>${esc(p.note)}</span></div>`:''}
   <div style="display:flex;gap:8px;margin-top:18px"><button class="btn btn--block" data-act="buy">${icon('external-link')}Ver na loja</button><button class="btn btn--secondary" data-act="toast" data-msg="Produto salvo">${icon('bookmark')}</button></div>
   <p class="muted t-sm" style="margin-top:12px;text-align:center">Preço ilustrativo. Integrações com lojas parceiras só quando autorizadas.</p>`);}
-function composeSheet(){const mine=Object.values(PETS).filter(p=>isMine(p)&&!p.memorial);const imgs=[P.beagle,P.catBW,P.goldenPup2,P.dogToy,P.catLay,P.dachs];
- let st={pet:mine[0].id,img:imgs[0],vis:'public',tag:''};
+/* Reduz a foto enviada (máx. 1080 px, JPEG) para caber no armazenamento do navegador. */
+function readImage(file,max=1080,q=.82){return new Promise((res,rej)=>{if(!file||!/^image\//.test(file.type)){rej(new Error('tipo'));return;}
+ const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',q));};img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('img'));};img.src=url;});}
+function composeSheet(preset){const mine=Object.values(PETS).filter(p=>isMine(p)&&!p.memorial);
+ if(!mine.length){sheet(`<h2 class="t-h2">Antes de publicar</h2><p class="muted" style="margin-top:8px">Publicações aparecem no perfil de um pet. Cadastre o seu, de qualquer espécie, ou só acompanhe a comunidade.</p><button class="btn btn--block" style="margin-top:16px" data-act="add-pet">${icon('plus')}Adicionar pet</button>`);return;}
+ const SAMPLES={dog:[P.beagle,P.goldenPup2,P.dogToy,P.dachs,P.pupBlue,P.corgi,P.whiteDog,P.cavalier],cat:[P.catBW,P.catLay,P.tabby,P.catGrey,P.catBlanket,P.catOrange2,P.kittens,P.catPaw],bird:[P.parakeet,P.canary,P.conure],fish:[P.goldfish,P.clown,P.clownAnem],rabbit:[P.rabbitW,P.rabbitLop],rodent:[P.hamster,P.guinea],reptile:[P.iguana,P.tortoise],snake:[P.python],amphibian:[P.frog],farm:[P.horseW,P.horse,P.pig]};
+ const imgsFor=id=>SAMPLES[PETS[id]?.species]||[P.paw,P.beagle,P.catBW];let imgs=imgsFor(mine[0].id);
+ let st={pet:mine[0].id,img:preset||null,vis:'public'};
+ const sel=x=>x?'0 0 0 2px var(--bg),0 0 0 4px var(--accent)':'none';
  sheet(`<h2 class="t-h2">Nova publicação</h2>
-  <p class="muted t-sm" style="margin-top:4px">Quem aparece na foto?</p><div class="pet-pick" style="margin-top:12px">${mine.map((p,i)=>`<button data-pick="${p.id}" aria-pressed="${i===0}">${av(p.photo)}${esc(p.name)}</button>`).join('')}</div>
-  <div class="rail" style="margin-top:18px">${imgs.map((im,i)=>`<button data-img="${im}" style="width:92px;height:92px;border-radius:16px;overflow:hidden;box-shadow:${i===0?'0 0 0 2px var(--bg),0 0 0 4px var(--ink)':'none'};transition:box-shadow .3s var(--ease)">${ph(im,200)}</button>`).join('')}</div>
+  <label class="upload" id="up"><input type="file" accept="image/*" id="file" hidden><span class="up-empty">${icon('image-plus')}<b>Escolher foto</b><span class="muted t-sm">Da galeria ou da câmera</span></span><img id="prev" alt="Prévia da foto" hidden></label>
+  <p class="t-eye muted" style="margin:16px 0 10px">Ou use uma foto de exemplo</p>
+  <div class="rail thumbs">${imgs.map(im=>`<button data-img="${im}" aria-label="Foto de exemplo">${ph(im,200)}</button>`).join('')}</div>
+  <p class="t-eye muted" style="margin:18px 0 10px">Quem aparece?</p><div class="pet-pick">${mine.map((p,i)=>`<button data-pick="${p.id}" aria-pressed="${i===0}">${av(p.photo)}${esc(p.name)}</button>`).join('')}</div>
   <textarea id="cap" class="input" rows="3" placeholder="Conte a história…" style="height:auto;padding:12px 16px;margin-top:16px;resize:none"></textarea>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><input id="place" class="input" placeholder="Local aproximado" value="Pinheiros, SP"><select id="tag" class="input"><option value="">Marcar produto</option>${Object.values(PRODUCTS).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+  <div class="two"><input id="place" class="input" placeholder="Local aproximado" value="${esc(S.profile?.city||'Pinheiros, SP')}"><select id="tag" class="input"><option value="">Marcar produto</option>${Object.values(PRODUCTS).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
   <div class="seg seg--block" style="--n:3;--i:0;margin-top:14px" id="vseg">${Object.entries(VIS).map(([k,[l]],i)=>`<button data-vis="${k}" aria-selected="${i===0}">${l}</button>`).join('')}</div>
-  <button class="btn btn--accent btn--block" style="margin-top:18px" id="pub">Publicar</button>
+  <button class="btn btn--accent btn--block" style="margin-top:18px" id="pub" disabled>Publicar</button>
   <p class="muted t-sm" style="text-align:center;margin-top:10px">Anúncio de venda de animais é proibido e removido.</p>`,el=>{
+  const setImg=src=>{st.img=src;const pv=$('#prev',el);pv.src=U(src,1000);pv.hidden=false;$('.up-empty',el).hidden=true;$('#up',el).classList.add('has');$('#pub',el).disabled=false;
+   $$('[data-img]',el).forEach(x=>x.style.boxShadow=sel(x.dataset.img===src));};
+  if(preset)setImg(preset);
+  $('#file',el).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#up',el).classList.add('busy');
+   try{setImg(await readImage(f));}catch(err){toast('Não deu para abrir esta imagem','image-off');}finally{$('#up',el).classList.remove('busy');}});
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-   if(b.dataset.pick){st.pet=b.dataset.pick;$$('[data-pick]',el).forEach(x=>x.setAttribute('aria-pressed',x===b));}
-   if(b.dataset.img){st.img=b.dataset.img;$$('[data-img]',el).forEach(x=>x.style.boxShadow=x===b?'0 0 0 2px var(--bg),0 0 0 4px var(--ink)':'none');}
+   if(b.dataset.pick){st.pet=b.dataset.pick;$$('[data-pick]',el).forEach(x=>x.setAttribute('aria-pressed',x===b));imgs=imgsFor(st.pet);$('.thumbs',el).innerHTML=imgs.map(im=>`<button data-img="${im}" aria-label="Foto de exemplo">${ph(im,200)}</button>`).join('');}
+   if(b.dataset.img)setImg(b.dataset.img);
    if(b.dataset.vis){st.vis=b.dataset.vis;const i=Object.keys(VIS).indexOf(st.vis);$('#vseg',el).style.setProperty('--i',i);$$('[data-vis]',el).forEach(x=>x.setAttribute('aria-selected',x===b));}
-   if(b.id==='pub'){const cap=$('#cap',el).value.trim()||'Momento do dia.';if(/\b(vend[eo]|vendo|à venda|filhotes? (à|a) venda|R\$\s?\d)/i.test(cap)){toast('Venda de animais não é permitida','shield-alert');return;}
-    const tag=$('#tag',el).value;S.myPosts.unshift({id:'m'+Date.now(),pet:st.pet,img:st.img,place:$('#place',el).value||'Local oculto',ago:1,likes:0,caption:cap,tags:tag?[{p:tag,x:50,y:72}]:[],comments:[],vis:st.vis,mine:true});
-    save();closeSheet();if(parse().page!=='home')location.hash='#home';else setTimeout(rerender,220);toast('Publicado');}
+   if(b.id==='pub'){if(!st.img){toast('Escolha uma foto','image');return;}const cap=$('#cap',el).value.trim()||'Momento do dia.';
+    if(/\b(vend[eo]|vendo|à venda|vende-se|filhotes? (à|a) venda|R\$\s?\d)/i.test(cap)){toast('Venda de animais não é permitida','shield-alert');return;}
+    const tag=$('#tag',el).value,post={id:'m'+Date.now(),pet:st.pet,img:st.img,place:$('#place',el).value||'Local oculto',ago:0,likes:0,caption:cap,tags:tag?[{p:tag,x:50,y:72}]:[],comments:[],vis:st.vis,mine:true,at:Date.now()};
+    S.myPosts.unshift(post);if(!save()){S.myPosts.shift();return;}
+    closeSheet();if(parse().page!=='home')location.hash='#home';else setTimeout(rerender,240);toast('Publicado');
+    if(st.vis!=='private')setTimeout(()=>simulateEngagement(post.id),1800);}
   });});}
-function storyView(id){const p=PETS[id];const post=allPosts().find(x=>x.pet===id);S.seenStories[id]=1;save();
- const root=$('#sheet-root');root.innerHTML=`<div class="scrim" data-close style="background:rgba(0,0,0,.85)"></div><div style="position:fixed;inset:0;z-index:61;display:grid;place-items:center;pointer-events:none"><div style="position:relative;width:min(420px,100vw);aspect-ratio:9/16;max-height:100vh;border-radius:24px;overflow:hidden;pointer-events:auto;animation:rise .5s var(--ease)">${ph(post?post.img:p.photo,900)}
-  <div style="position:absolute;left:12px;right:12px;top:12px;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden"><i style="display:block;height:100%;background:#fff;width:0;transition:width 5s linear" id="sbar"></i></div>
-  <div style="position:absolute;left:16px;top:28px;display:flex;align-items:center;gap:10px;color:#fff">${av(p.photo,'sm')}<b>${esc(p.name)}</b><span style="opacity:.7;font-size:13px">${esc(p.breed)}</span></div>
-  <button data-close aria-label="Fechar" style="position:absolute;right:10px;top:22px;color:#fff;width:44px;height:44px;display:grid;place-items:center">${icon('x')}</button>
-  ${post?`<p style="position:absolute;left:16px;right:16px;bottom:20px;color:#fff;padding:12px 14px;border-radius:16px;background:rgba(0,0,0,.25);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-size:14px">${esc(post.caption)}</p>`:''}</div></div>`;
- lucide.createIcons();requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=$('#sbar');b&&(b.style.width='100%');}));
- clearTimeout(storyView.t);storyView.t=setTimeout(()=>{if($('#sbar')){root.innerHTML='';rerender();}},5100);}
+
+/* Simula a comunidade reagindo à sua foto: reações sobem e chegam notificações em pílula. */
+const SIM_TEXT=['Que fofura!','Morri de rir 😂','Que foto linda','Quero apertar','Esse olhar!','Melhor post do dia','Manda beijo pra ele(a)','Socorro, que lindo'];
+function simulateEngagement(id){const post=S.myPosts.find(p=>p.id===id);if(!post)return;const pet=PETS[post.pet];
+ const people=Object.values(USERS).filter(u=>u.id!=='me'&&!u.bot).sort(()=>Math.random()-.5).slice(0,9);const kinds=['love','haha','paw','wow','love','paw'];let i=0;
+ const step=()=>{const p=S.myPosts.find(x=>x.id===id);if(!p||i>=people.length)return;const u=people[i],k=kinds[i%kinds.length];
+  p.simLikes=(p.simLikes||0)+1+Math.floor(Math.random()*4);
+  if(i%3===2){p.simComments=[...(p.simComments||[]),[u.id,SIM_TEXT[i%SIM_TEXT.length]]];notify({user:u.id,text:`comentou na foto de ${pet.name}: ${SIM_TEXT[i%SIM_TEXT.length]}`,href:`#post/${id}`,photo:p.img});}
+  else notify({user:u.id,text:`reagiu ${k==='paw'?'com uma patinha':REACT[k].e} à foto de ${pet.name}`,href:`#post/${id}`,photo:p.img});
+  save();$$(`[data-post="${id}"] [data-count]`).forEach(x=>x.textContent=fmt(likeCount(p)));
+  $$(`[data-post="${id}"] [data-act=comments] span`).forEach(x=>x.textContent=comments(p).length);
+  i++;setTimeout(step,2200+Math.random()*2600);};
+ step();}
+
+/* Stories: todos em sequência; toque à direita avança, à esquerda volta, segurar pausa. */
+function storyView(id){const list=STORIES.map(s=>PETS[s]).filter(p=>p&&canSee(p)&&!blocked(p.species));let idx=Math.max(0,list.findIndex(p=>p.id===id));
+ const root=$('#sheet-root');document.body.style.overflow='hidden';let t0,raf,paused=false,elapsed=0;const DUR=5000;
+ const show=()=>{const p=list[idx];if(!p){end();return;}S.seenStories[p.id]=1;save();const post=allPosts().find(x=>x.pet===p.id);
+  root.innerHTML=`<div class="scrim story-scrim" data-close></div><div class="story-wrap"><div class="story-card">${ph(post?post.img:p.photo,900,'',p.name)}
+   <div class="story-bars">${list.map((_,k)=>`<i><b style="width:${k<idx?100:0}%"></b></i>`).join('')}</div>
+   <div class="story-top"><a href="#pet/${encodeURIComponent(p.id)}" class="story-who">${av(p.photo,'sm',p.name)}<b>${esc(p.name)}</b><span>${esc(p.breed)} · ${esc(p.age)}</span></a><button data-close class="story-x" aria-label="Fechar">${icon('x')}</button></div>
+   <button class="story-nav prev" aria-label="Anterior"></button><button class="story-nav next" aria-label="Próximo"></button>
+   ${post?`<p class="story-cap">${esc(post.caption)}</p>`:''}
+   <div class="story-reply"><input class="input" placeholder="Responder para ${esc(user(p.owner).name.split(' ')[0])}…" aria-label="Responder"><button class="story-react" data-sr="love" aria-label="Amei">😍</button><button class="story-react" data-sr="haha" aria-label="Rindo">😂</button></div></div></div>`;
+  lucide.createIcons();$$('.ph img',root).forEach(img=>{if(img.complete)img.parentNode.classList.add('loaded')});
+  elapsed=0;t0=performance.now();cancelAnimationFrame(raf);tick();
+  const card=$('.story-card',root),inp=$('.story-reply input',root);
+  $('.prev',root).onclick=()=>{idx=Math.max(0,idx-1);show();};$('.next',root).onclick=()=>{idx++;show();};
+  card.addEventListener('pointerdown',e=>{if(e.target.closest('input,button:not(.story-nav),a'))return;paused=true;});
+  card.addEventListener('pointerup',()=>{if(paused){paused=false;t0=performance.now()-elapsed;}});
+  inp.addEventListener('focus',()=>{paused=true;});inp.addEventListener('blur',()=>{paused=false;t0=performance.now()-elapsed;});
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&inp.value.trim()){const o=p.owner;if(typeof CHAT!=='undefined'&&o!=='me')CHAT.send(o,`Respondeu ao story de ${p.name}: ${inp.value.trim()}`);inp.value='';inp.blur();toast('Resposta enviada','send');}});
+  $$('[data-sr]',root).forEach(b=>b.onclick=()=>{b.classList.add('pop');toast(`Você reagiu ${REACT[b.dataset.sr].e} ao story`,'heart');setTimeout(()=>{idx++;show();},500);});};
+ const tick=()=>{raf=requestAnimationFrame(()=>{if(!$('.story-card',root)){cancelAnimationFrame(raf);return;}if(!paused)elapsed=performance.now()-t0;const bar=$$('.story-bars i b',root)[idx];if(bar)bar.style.width=Math.min(100,elapsed/DUR*100)+'%';if(elapsed>=DUR){idx++;show();}else tick();});};
+ const end=()=>{cancelAnimationFrame(raf);root.innerHTML='';document.body.style.overflow='';rerender();};
+ show();}
 function lostSheet(){const sg=S.sightings.length;
  sheet(`<div style="border-radius:22px;overflow:hidden;aspect-ratio:4/3">${ph(LOST.img,900)}</div>
   <span class="badge" style="margin-top:16px;background:rgba(215,0,21,.08);color:var(--danger)">${icon('radar')}Desaparecido ${esc(LOST.since)}</span>
@@ -389,7 +479,7 @@ function shareSheet(){let scope=['Vacinas'],hrs=24;const all=['Vacinas','Alergia
    if(b.dataset.h){hrs=+b.dataset.h;$('#hseg',el).style.setProperty('--i',[1,24,168].indexOf(hrs));$$('[data-h]',el).forEach(x=>x.setAttribute('aria-selected',x===b));}
    if(b.id==='gen'){if(!scope.length){toast('Escolha ao menos um item','info');return;}const sh={id:'s'+Date.now(),pet:diaryPet,to:$('#to',el).value||'Convidado',scope,exp:Date.now()+hrs*3600e3};S.shares=S.shares.filter(x=>x.pet!==diaryPet);S.shares.push(sh);save();
     const code=Math.random().toString(36).slice(2,10);
-    $('#out',el).innerHTML=`<div class="card" style="margin-top:16px;display:flex;gap:16px;align-items:center"><svg width="88" height="88" viewBox="0 0 11 11" style="flex:none;border-radius:8px;background:#fff;padding:6px">${Array.from({length:121},(_,i)=>((i*7+code.charCodeAt(i%8))%3===0||[0,1,2,11,13,22,23,24,8,9,10,19,21,30,31,32,88,89,90,99,101,110,111,112].includes(i))?`<rect x="${i%11}" y="${Math.floor(i/11)}" width="1" height="1" fill="#111"/>`:'').join('')}</svg><div style="min-width:0"><b>Link pronto</b><p class="muted t-sm" style="word-break:break-all">petnexo.app/a/${code}</p><p class="muted t-sm">Somente leitura · ${scope.length} ${scope.length===1?'item':'itens'}</p></div></div>`;
+    $('#out',el).innerHTML=`<div class="card" style="margin-top:16px;display:flex;gap:16px;align-items:center"><svg width="88" height="88" viewBox="0 0 11 11" style="flex:none;border-radius:8px;background:#fff;padding:6px">${Array.from({length:121},(_,i)=>((i*7+code.charCodeAt(i%8))%3===0||[0,1,2,11,13,22,23,24,8,9,10,19,21,30,31,32,88,89,90,99,101,110,111,112].includes(i))?`<rect x="${i%11}" y="${Math.floor(i/11)}" width="1" height="1" fill="#111"/>`:'').join('')}</svg><div style="min-width:0"><b>Link pronto</b><p class="muted t-sm" style="word-break:break-all">petbook.app/a/${code}</p><p class="muted t-sm">Somente leitura · ${scope.length} ${scope.length===1?'item':'itens'}</p></div></div>`;
     toast('Acesso criado');setTimeout(()=>{if(parse().page==='diary')rerender();},10);}
   });});}
 function entrySheet(){const types=[['sintoma','Sintoma','#B8834A'],['vacina','Vacina','#0071E3'],['consulta','Consulta','#6E6E73'],['alimento','Alimento','#B8834A'],['peso','Peso','#248A3D']];let t=types[0];
@@ -439,15 +529,15 @@ document.addEventListener('click',e=>{
  const chip=e.target.closest('[data-sp]');if(chip){$$('[data-sp]').forEach(c=>c.setAttribute('aria-pressed',c===chip));renderResults($('#q')?.value||'',chip.dataset.sp);return;}
  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
  if(b.tagName==='A'&&b.getAttribute('href')==='#')e.preventDefault();
- const H={
+ const H=Object.assign({
   back:()=>history.length>1?history.back():(location.hash='#home'),
   search:()=>{if(parse().page!=='explore')location.hash='#explore';setTimeout(()=>$('#q')?.focus(),400);},
   activity:activitySheet, compose:composeSheet, story:()=>storyView(id), lost:()=>{location.hash='#lost';}, more:()=>moreSheet(id), report:reportSheet,
   comments:()=>postSheet(id), product:()=>productSheet(id), 'add-entry':entrySheet, 'share-access':shareSheet, 'add-pet':petSheet, 'access-log':accessLogSheet,
-  like:()=>{S.liked[id]=!S.liked[id];save();const p=allPosts().find(x=>x.id===id);b.classList.toggle('on',!!S.liked[id]);b.setAttribute('aria-pressed',!!S.liked[id]);$('span',b).textContent=fmt(likeCount(p));},
+  like:()=>setReaction(id,myReact(allPosts().find(x=>x.id===id))?null:'paw'),
   save:()=>{S.saved[id]=!S.saved[id];save();b.classList.toggle('saved',!!S.saved[id]);toast(S.saved[id]?'Salvo na coleção':'Removido dos salvos','bookmark');},
-  share:()=>toast('Link copiado','link'),
-  dbl:()=>{const now=Date.now();if(now-(b._t||0)<320){if(!S.liked[id]){S.liked[id]=true;save();const btn=$(`[data-act=like][data-id="${id}"]`);if(btn){btn.classList.add('on');btn.setAttribute('aria-pressed','true');$('span',btn).textContent=fmt(likeCount(allPosts().find(x=>x.id===id)));lucide.createIcons();}}
+  share:()=>{if(typeof CHAT!=='undefined')CHAT.shareSheet(id);else toast('Link copiado','link');},
+  dbl:()=>{const now=Date.now();if(now-(b._t||0)<320){const p=allPosts().find(x=>x.id===id);if(!myReact(p))setReaction(id,'paw');
    const s=document.createElement('span');s.className='burst';s.innerHTML=icon('paw-print');b.appendChild(s);lucide.createIcons();setTimeout(()=>s.remove(),900);}b._t=now;},
   follow:()=>{S.following[id]=!S.following[id];if(!S.following[id])delete S.following[id];save();rerender();toast(S.following[id]?`Seguindo ${PETS[id].name}`:'Deixou de seguir','paw-print');},
   'follow-user':()=>{const k='u:'+id;S.following[k]=!S.following[k];if(!S.following[k])delete S.following[k];save();const on=!!S.following[k];$$(`[data-act=follow-user][data-id="${id}"]`).forEach(x=>{x.textContent=on?'Seguindo':'Seguir';if(x.classList.contains('btn'))x.classList.toggle('btn--secondary',on);});toast(on?`Seguindo ${user(id).name}`:'Deixou de seguir','user-check');},
@@ -468,7 +558,7 @@ document.addEventListener('click',e=>{
   'cycle-vis':()=>{const order=['public','followers','private'];const p=PETS[id];S.petVis[id]=order[(order.indexOf(petVis(p))+1)%3];save();rerender();toast(`${p.name}: ${VIS[S.petVis[id]][0]}`,VIS[S.petVis[id]][1]);},
   block:()=>{S.blocked=blocked(id)?S.blocked.filter(x=>x!==id):[...S.blocked,id];save();b.classList.toggle('off',blocked(id));toast(blocked(id)?`${SPECIES[id].label} ocultos em todo o app`:`${SPECIES[id].label} visíveis de novo`,blocked(id)?'eye-off':'eye');},
   theme:()=>{S.theme=id;save();const run=()=>rerender();document.startViewTransition?document.startViewTransition(run):run();},
-  export:()=>{const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const l=document.createElement('a');l.href=u;l.download='petnexo-meus-dados.json';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Exportação gerada','download');},
+  export:()=>{const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const l=document.createElement('a');l.href=u;l.download='petbook-meus-dados.json';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Exportação gerada','download');},
   reset:()=>{if(!confirm('Apagar os dados desta demonstração neste aparelho?'))return;localStorage.removeItem(KEY);S=load();rerender();toast('Dados apagados','trash-2');},
   memorialize:()=>sheet(`<h2 class="t-h2">Transformar em memorial</h2><p class="muted" style="margin-top:8px">Fotos, histórias e diário continuam guardados. Nada é anunciado automaticamente e nenhum seguidor recebe notificação.</p>
     <input class="input" style="margin-top:16px" placeholder="Data (opcional)"><input class="input" style="margin-top:8px" placeholder="Uma frase de lembrança (opcional)">
@@ -484,11 +574,10 @@ document.addEventListener('click',e=>{
   'vet-topic':()=>{V.vet.t=id;rerender();},
   'vet-reply':()=>sheet(`<h2 class="t-h2">Orientação pública</h2><p class="muted t-sm" style="margin-top:6px">Seja educativa(o). Sem diagnóstico ou prescrição por aqui; sugira avaliação presencial quando necessário.</p><textarea class="input" rows="4" style="height:auto;padding:12px 16px;margin-top:14px;resize:none" autofocus placeholder="Escreva sua orientação…"></textarea><button class="btn btn--block" style="margin-top:12px" data-act="toast" data-msg="Orientação publicada" data-close-after>Publicar</button>`),
   toast:()=>{toast(b.dataset.msg||'Feito');if('closeAfter' in b.dataset)closeSheet();}
- };
- H[a]&&H[a]();
+ },typeof ACT==='undefined'?{}:ACT);
+ const fn=H[a];if(fn)fn(e,b,id);
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){const on=$('[data-sp][aria-pressed=true]');renderResults(e.target.value,on?on.dataset.sp:'all');}});
 
 /* Boot */
-applyTheme();
-render();
+/* O boot acontece em features.js, depois que todos os módulos carregam. */

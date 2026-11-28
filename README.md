@@ -1,21 +1,48 @@
-# PetNexo
+# PetBook
 
-Rede social de demonstração para pets e seus tutores: feed, stories, diário privado de saúde, perfis de tutores e de pets, comunidades, encontros, alerta de pet desaparecido com mapa e painel veterinário.
+Rede social de demonstração para pets de qualquer espécie, seus tutores e quem ama bichos. Versão de teste para mostrar a ideia e colher opinião.
 
-**Demo:** https://gabrielkopi.github.io/petnexo/
+- **App:** `app/`
+- **Apresentação da ideia:** `apresentacao/`
+
+## Subir no seu servidor
+
+Copie para o servidor só isto (qualquer hospedagem de arquivos estáticos serve, sem banco nem backend):
+
+```
+index.html        redireciona para app/
+app/              o app inteiro (≈ 5 MB com as fotos locais)
+apresentacao/     a apresentação
+```
+
+Não precisa subir: as fotos originais `*-unsplash.jpg` da raiz (já estão reduzidas em `app/img/u/`), `.git/`, `.claude/` e `design-system/`. Os links de convite e o QR usam automaticamente o endereço onde o app estiver hospedado. Use HTTPS para a câmera e o compartilhamento funcionarem no celular.
+
+Dependências externas que continuam on-line: fotos do Unsplash, vídeos do Mixkit, mapa do OpenStreetMap e a fonte Inter (sem ela, cai na fonte do sistema).
+
+## Para quem vai testar
+
+1. Abra o endereço do app no celular ou no computador.
+2. Na primeira vez, crie seu perfil: nome, foto, seus pets (qualquer espécie, inclusive "Outro"), o que quer ver e privacidade. Ou toque em "Ver demonstração".
+3. Publique uma foto pelo botão **+** e veja a comunidade reagir.
+4. Mande sua opinião em **Ajustes › Enviar feedback**.
+
+> Versão de teste sem servidor: perfis, posts e mensagens ficam **só no aparelho de cada pessoa**. Ninguém vê o perfil de outro testador ainda. Pessoas, marcas, lojas e números de CRMV são fictícios.
 
 ## O que dá para testar
 
-- **Hoje:** feed com carregamento contínuo, dois toques para curtir (patinha), stories, comentários, salvar e denunciar. Toque na etiqueta da foto para ver os produtos marcados.
-- **Descobrir:** busca por pet, tutor, raça ou lugar (tecla `/`), filtros por espécie, pessoas, comunidades e encontros.
-- **Publicar:** escolha pet, foto, legenda, local aproximado, produto marcado e quem vê. Anúncios de venda de animais são barrados.
-- **Diário privado:** lembretes, gráfico de peso, linha do tempo, novo registro e acesso temporário com link/QR, contagem regressiva e revogação.
-- **Pet desaparecido:** mapa (OpenStreetMap) com área aproximada, avistamentos, "Avistei" e "Estou com ele" com captura pela câmera.
-- **Perfil e Ajustes:** pets, publicações, memórias, ver como visitante, visibilidade por pet, espécies ocultas, modo escuro e exportação dos dados.
+- **Hoje:** feed contínuo, stories em sequência (toque para avançar, segure para pausar), reações (patinha, 😂, 😍, 😮, 😢), comentários, republicar, enviar para alguém, salvar, marcações de produto e alerta de pet perdido.
+- **Publicar:** foto da galeria ou câmera (reduzida no próprio aparelho), legenda, local aproximado, produto marcado e quem vê. Depois de publicar, curtidas e comentários simulados chegam como notificação em pílula no topo.
+- **Mensagens:** conversas privadas com respostas simuladas, envio de posts e fotos.
+- **Quero ter um pet:** teste de rotina com sugestões explicadas e grau de incerteza, biblioteca com 315 raças e espécies, lista "Quero ter" e chat com o Guia (bot) que faz o teste em forma de conversa e envia o resultado para outros chats.
+- **Veterinários:** perfis verificados fictícios, conversa com aviso de que orientação geral não substitui consulta, painel de pedidos de ajuda.
+- **Risadas:** vídeos e fotos engraçadas.
+- **Diário privado:** vacinas, peso, sintomas, linha do tempo e acesso temporário com QR que expira e pode ser revogado.
+- **Pet desaparecido:** mapa (OpenStreetMap) com área aproximada e avistamentos.
+- **Ajustes:** editar perfil, vários perfis no mesmo aparelho, convidar pessoas (link, QR, WhatsApp), feedback, privacidade por pet, espécies ocultas (fobias), tema claro/escuro/automático, intensidade do vidro (blur), tamanho do texto, reduzir movimento, exportar e apagar dados.
 
-## Conteúdo
+## Créditos
 
-29 pessoas, 43 pets (cães, gatos, coelhos, roedores, aves, serpente, répteis, anfíbio, peixes, cavalos e mini pig) e 46 publicações. **Pessoas, marcas, lojas e números de CRMV são fictícios.** Fotos do [Unsplash](https://unsplash.com) (Licença Unsplash). Ícones [Lucide](https://lucide.dev) (ISC). Mapa © [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Leaflet](https://leafletjs.com).
+Fotos do [Unsplash](https://unsplash.com) (Licença Unsplash), inclusive as escolhidas em `app/img/u/`. Vídeos de bancos gratuitos indicados em `app/data-media.js`. Ícones [Lucide](https://lucide.dev) (ISC). Mapa © [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Leaflet](https://leafletjs.com). QR por qrcode-generator (MIT).
 
 ## Rodar localmente
 
@@ -23,16 +50,17 @@ Rede social de demonstração para pets e seus tutores: feed, stories, diário p
 python -m http.server 5182 --directory app
 ```
 
-Abra http://localhost:5182. Os dados ficam só no navegador (`localStorage`).
-
 ## Estrutura
 
 ```
-app/              o app (HTML, CSS e JS puros, sem build)
-  data.js         dados base de demonstração
-  data-more.js    expansão de pessoas, espécies e posts
-  app.js          rotas, telas, interações
-  styles.css      tokens e componentes
-  layout.css      layout refinado, mapa, modo escuro
-design-system/    primeira versão dos tokens e componentes
+app/
+  data.js, data-more.js   pessoas, pets, posts, produtos (demonstração)
+  data-breeds.js          biblioteca de raças e espécies
+  data-media.js           vídeos e fotos extras
+  app.js                  rotas, feed, perfis, diário, mapa
+  features.js             reações, chat, veterinários, cadastro, ajustes, convites
+  guide.js                Guia "Quero ter um pet"
+  styles.css, layout.css, features.css
+apresentacao/             apresentação da ideia
+design-system/            primeira versão dos tokens
 ```
